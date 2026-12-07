@@ -1,0 +1,170 @@
+{{- if .Values.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Values.name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Values.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Values.name }}
+    spec:
+      securityContext:
+        fsGroup: 1000
+        runAsUser: 1000
+        runAsNonRoot: true
+      {{- if .Values.image_secret }}
+      imagePullSecrets:
+        - name: {{ .Values.image_secret }}
+      {{- end }}
+      containers:
+      - name: {{ .Values.name }}
+        image: {{ .Values.image_registry }}/{{ .Values.image }}:{{ .Values.image_tag }}
+        imagePullPolicy: {{ .Values.image_pullpolicy }}
+        ports:
+        - containerPort: {{ .Values.server.port }}
+          name: http
+          protocol: TCP
+        command: ["/bin/bash", "-c"]
+        args:
+          - "/app/bin/start_mcp_server.sh"
+        env:
+        # Server Configuration
+        - name: MCP_SERVER_HOST
+          value: "{{ .Values.server.host }}"
+        - name: MCP_SERVER_PORT
+          value: "{{ .Values.server.port | toString }}"
+        - name: MCP_SERVER_URL
+          {{- if .Values.server.base_url }}
+          value: "{{ .Values.server.base_url }}"
+          {{- else }}
+          value: "http://{{ .Values.name }}-service:{{ .Values.server.port }}"
+          {{- end }}
+        # ServiceNow Configuration
+        - name: SERVICENOW_URL
+          value: "{{ .Values.servicenow.url }}"
+        {{- if .Values.servicenow.journal_api_scope }}
+        - name: SERVICENOW_JOURNAL_API_SCOPE
+          value: "{{ .Values.servicenow.journal_api_scope }}"
+        {{- end }}
+        {{- if .Values.secrets.SERVICENOW_USERNAME }}
+        - name: SERVICENOW_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.name }}-secrets
+              key: SERVICENOW_USERNAME
+        {{- else if .Values.servicenow.username }}
+        - name: SERVICENOW_USERNAME
+          value: "{{ .Values.servicenow.username }}"
+        {{- end }}
+        {{- if .Values.secrets.SERVICENOW_PASSWORD }}
+        - name: SERVICENOW_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.name }}-secrets
+              key: SERVICENOW_PASSWORD
+        {{- else if .Values.servicenow.password }}
+        - name: SERVICENOW_PASSWORD
+          value: "{{ .Values.servicenow.password }}"
+        {{- end }}
+        # Update Case API Configuration
+        {{- if .Values.update_case.api_url }}
+        - name: UPDATE_CASE_API_URL
+          value: "{{ .Values.update_case.api_url }}"
+        {{- end }}
+        {{- if .Values.secrets.UPDATE_CASE_USERNAME }}
+        - name: UPDATE_CASE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.name }}-secrets
+              key: UPDATE_CASE_USERNAME
+        {{- else if .Values.update_case.username }}
+        - name: UPDATE_CASE_USERNAME
+          value: "{{ .Values.update_case.username }}"
+        {{- end }}
+        {{- if .Values.secrets.UPDATE_CASE_PASSWORD }}
+        - name: UPDATE_CASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.name }}-secrets
+              key: UPDATE_CASE_PASSWORD
+        {{- else if .Values.update_case.password }}
+        - name: UPDATE_CASE_PASSWORD
+          value: "{{ .Values.update_case.password }}"
+        {{- end }}
+        # Work-note task update configuration
+        - name: WORKNOTE_SERVICENOW_URL
+          value: "{{ .Values.worknote.url }}"
+        - name: WORKNOTE_SERVICENOW_TASK_TABLE
+          value: "{{ .Values.worknote.task_table }}"
+        {{- if .Values.secrets.WORKNOTE_SERVICENOW_USERNAME }}
+        - name: WORKNOTE_SERVICENOW_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.name }}-secrets
+              key: WORKNOTE_SERVICENOW_USERNAME
+        {{- else if .Values.worknote.username }}
+        - name: WORKNOTE_SERVICENOW_USERNAME
+          value: "{{ .Values.worknote.username }}"
+        {{- end }}
+        {{- if .Values.secrets.WORKNOTE_SERVICENOW_PASSWORD }}
+        - name: WORKNOTE_SERVICENOW_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.name }}-secrets
+              key: WORKNOTE_SERVICENOW_PASSWORD
+        {{- else if .Values.worknote.password }}
+        - name: WORKNOTE_SERVICENOW_PASSWORD
+          value: "{{ .Values.worknote.password }}"
+        {{- end }}
+        # Templates Configuration
+        - name: TEMPLATES_FILE
+          value: "{{ .Values.templates.file_path }}"
+        # Proxy/Ingress Configuration (for MCP 421 fix)
+        {{- if .Values.server.forwarded_allow_ips }}
+        - name: FORWARDED_ALLOW_IPS
+          value: "{{ .Values.server.forwarded_allow_ips }}"
+        {{- end }}
+        {{- if or .Values.server.root_path .Values.routing.pathPrefix .Values.name }}
+        - name: ROOT_PATH
+          value: {{ include "sify-mcp-services.rootPath" . | quote }}
+        {{- end }}
+        # Python Configuration
+        - name: PYTHONUNBUFFERED
+          value: "1"
+        - name: PYTHONDONTWRITEBYTECODE
+          value: "1"
+        - name: PYTHONPATH
+          value: "/app"
+        resources:
+          requests:
+            cpu: "{{ .Values.resources.requests.cpu }}"
+            memory: "{{ .Values.resources.requests.memory }}"
+          limits:
+            cpu: "{{ .Values.resources.limits.cpu }}"
+            memory: "{{ .Values.resources.limits.memory }}"
+        volumeMounts:
+        - name: logs
+          mountPath: /app/logs
+        {{- if .Values.templates.configmap_enabled }}
+        - name: templates
+          mountPath: /app/com/sify/templates
+        {{- end }}
+      volumes:
+      - name: logs
+        emptyDir: {}
+      {{- if .Values.templates.configmap_enabled }}
+      - name: templates
+        configMap:
+          name: {{ .Values.name }}-templates
+          optional: true
+      {{- end }}
+{{- end }}
+

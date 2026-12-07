@@ -1,0 +1,70 @@
+# Default values for sify-mcp-services.
+# All deployment-specific settings should be provided via install_sify_mcp_services.sh
+# or a custom values file at install time.
+
+enabled: false
+name: ""
+image: ""
+image_tag: ""
+image_pullpolicy: ""
+image_secret: ""
+image_registry: ""
+
+# External path: /{namespace}/{servicePath} e.g. /aizendev/sify-mcp-services
+routing:
+  servicePath: ""
+  pathPrefix: ""
+
+# Istio Gateway API HTTPRoute
+gateway:
+  enabled: false
+  hostnames: []
+  parentRef:
+    name: ""
+    namespace: ""
+    sectionName: ""
+
+# Nginx Ingress
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+
+server:
+  host: ""
+  port: null
+  base_url: ""
+  forwarded_allow_ips: ""
+  root_path: ""
+
+servicenow:
+  url: ""
+  journal_api_scope: ""
+  username: ""
+  password: ""
+
+update_case:
+  api_url: ""
+  username: ""
+  password: ""
+
+worknote:
+  url: ""
+  task_table: ""
+  username: ""
+  password: ""
+
+templates:
+  file_path: ""
+  configmap_enabled: false
+
+resources:
+  requests:
+    cpu: ""
+    memory: ""
+  limits:
+    cpu: ""
+    memory: ""
+
+secrets: {}

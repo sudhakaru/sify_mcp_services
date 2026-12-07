@@ -1,0 +1,15 @@
+{{- if .Values.enabled }}
+{{- if .Values.templates.configmap_enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.name }}-templates
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Values.name }}
+data:
+  optimized_templates.json: |
+{{ .Files.Get "templates/optimized_templates.json" | indent 4 }}
+{{- end }}
+{{- end }}
+

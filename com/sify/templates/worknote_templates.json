@@ -1,0 +1,13 @@
+{
+  "update_success_worknotes": {
+    "name": "update_success_worknotes",
+    "template": "STEP 0 – Automation Trigger\nMalicious Indicator Blocking automation triggered.\n\nSTEP 1 – Blocklist Group Resolution\nResolved active blocklist group: {blocklist_group_name}\nTotal indicators received: {no_of_indicators_received}\n\nSTEP 2 – Address Object Handling\nAddress object already exists: {skipped_ips}\nIndicator already present in blocklist group: {blocklist_group_name}\n\nSTEP 3 – Blocklist Update Result\nIndicators already blocked and skipped: {blocklist_action_result}\nMalicious indicator blocking completed successfully.",
+    "required_variables": [
+      "state",
+      "blocklist_group_name",
+      "no_of_indicators_received",
+      "skipped_ips",
+      "blocklist_action_result"
+    ]
+  }
+}
