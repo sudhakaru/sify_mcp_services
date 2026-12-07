@@ -1,0 +1,674 @@
+{
+  "name": "sify-mcp-services-manifest",
+  "version": "2.0.0",
+  "description": "Model Context Protocol (MCP) manifest for sify-mcp-services. Exposes only journal lookup and case update tools.",
+  "author": "Network Operations Team",
+  "license": "MIT",
+  "server": {
+    "name": "sify-mcp-services",
+    "type": "mcp",
+    "transport": "streamable-http",
+    "base_url": "http://172.16.26.125/sify-mcp-services",
+    "protocol_version": "2025-11-25",
+    "endpoint": "/mcp"
+  },
+  "capabilities": {
+    "tools": true,
+    "prompts": false,
+    "resources": false,
+    "sampling": false
+  },
+  "definitions": {
+    "journalEntry": {
+      "type": "object",
+      "required": ["command", "Case_Number", "element", "sys_created_on", "sys_created_by", "value", "variables", "parameters"],
+      "properties": {
+        "command": { "type": "string" },
+        "template_id": { "type": ["string", "null"] },
+        "pattern": { "type": ["string", "null"] },
+        "Case_Number": { "type": "string" },
+        "element": { "type": "string" },
+        "sys_created_on": { "type": "string" },
+        "sys_created_by": { "type": "string" },
+        "value": { "type": "string" },
+        "variables": {
+          "type": "object",
+          "description": "Extracted template variables (ethernet_status, speed, duplex, uptime, etc.)",
+          "additionalProperties": true
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "success_rate": {
+          "type": "object",
+          "properties": {
+            "percent": { "type": "integer" },
+            "successful": { "type": "integer" },
+            "total": { "type": "integer" },
+            "formatted": { "type": "string" }
+          },
+          "additionalProperties": true
+        },
+        "failure_status": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string" },
+            "failure_reason": { "type": ["string", "null"] },
+            "error_messages": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "reachabilityEntrySummary": {
+      "type": ["object", "null"],
+      "properties": {
+        "command": { "type": "string" },
+        "variables": { "type": "object", "additionalProperties": true },
+        "sys_created_on": { "type": "string" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "tools": [
+    {
+      "name": "get_journal_entries",
+      "title": "Get Journal Entries",
+      "description": "Return the latest matching journal entry for a case and command.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "case_number",
+          "command"
+        ],
+        "properties": {
+          "case_number": {
+            "type": "string",
+            "pattern": "^CS[0-9]+[A-Z]?$",
+            "examples": [
+              "CS4539394M"
+            ]
+          },
+          "command": {
+            "type": "string",
+            "examples": [
+              "ping vrf",
+              "show ip route",
+              "WirelessSnmpDetails-AP"
+            ]
+          },
+          "use_servicenow": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["Case_Number", "command", "status", "entries_count", "entries"],
+        "properties": {
+          "Case_Number": { "type": "string", "description": "ServiceNow case number" },
+          "command": { "type": "string", "description": "Command filter used for the lookup" },
+          "status": {
+            "type": "string",
+            "enum": ["success", "no_match", "not_found", "error"],
+            "description": "Result status"
+          },
+          "entries_count": {
+            "type": "integer",
+            "description": "Number of matching entries returned (0 or 1)"
+          },
+          "entries": {
+            "type": "array",
+            "description": "Latest matching journal entry (empty when no match)",
+            "items": { "$ref": "#/definitions/journalEntry" }
+          },
+          "message": { "type": "string", "description": "Informational message when status is no_match" },
+          "error": { "type": "string", "description": "Error message when status is error" }
+        },
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "mcp_update_case",
+      "title": "Update Case",
+      "description": "Update a ServiceNow case using FLT template content through the external integration API.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "case_number",
+          "comments"
+        ],
+        "properties": {
+          "case_number": {
+            "type": "string",
+            "pattern": "^CS[0-9]+[A-Z]?$"
+          },
+          "comments": {
+            "type": "string",
+            "description": "FLT template name to resolve from flt_template.json"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["status", "error"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Update status from ServiceNow integration API or 'error' on failure"
+          },
+          "error": {
+            "type": "boolean",
+            "description": "True when the update failed or ServiceNow reported an error"
+          },
+          "correlationid": { "type": ["string", "null"], "description": "ServiceNow correlation ID" },
+          "number": { "type": ["string", "null"], "description": "Updated case number" },
+          "sys_id": { "type": ["string", "null"], "description": "Updated case sys_id" },
+          "message": { "type": ["string", "null"], "description": "Human-readable result or error message" },
+          "case_number": { "type": "string", "description": "Present on MCP tool error responses" },
+          "comments": { "type": "string", "description": "FLT template name echoed on MCP tool error responses" }
+        },
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "update_case_flt_work_notes",
+      "title": "Update Case FLT Work Notes",
+      "description": "Render FLT work-notes template with contact number and update case work notes by sysid.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "sysid",
+          "contact_number"
+        ],
+        "properties": {
+          "sysid": {
+            "type": "string"
+          },
+          "contact_number": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "Raw ServiceNow table API response for the updated case record",
+            "additionalProperties": true
+          },
+          "status": {
+            "type": "string",
+            "enum": ["error"],
+            "description": "Present when the MCP tool catches an exception"
+          },
+          "sysid": { "type": "string", "description": "Case sys_id echoed on error responses" },
+          "contact_number": { "type": "string", "description": "Contact number echoed on error responses" },
+          "error": { "type": "string", "description": "Error message when status is error" }
+        },
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "mcp_ap_reachability",
+      "title": "AP Reachability",
+      "description": "Check AP Ethernet link status from the latest WirelessSnmpDetails-AP journal entry. Reads ethernet_status, speed, and duplex from entry variables and returns a recommended work note.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "case_number"
+        ],
+        "properties": {
+          "case_number": {
+            "type": "string",
+            "pattern": "^CS[0-9]+[A-Z]?$",
+            "examples": [
+              "CS4539394M"
+            ]
+          },
+          "use_servicenow": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["case_number", "command", "journal_status", "status"],
+        "properties": {
+          "case_number": { "type": "string" },
+          "command": { "type": "string", "description": "Always WirelessSnmpDetails-AP" },
+          "journal_status": {
+            "type": "string",
+            "description": "Underlying get_journal_entries status"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["success", "no_match", "not_found", "error"],
+            "description": "Reachability evaluation status"
+          },
+          "ethernet_status": { "type": ["string", "null"], "description": "AP Ethernet link status (up/down)" },
+          "speed": { "type": ["string", "null"], "description": "Link speed (e.g. 100Mbps)" },
+          "duplex": { "type": ["string", "null"], "description": "Duplex mode (e.g. full)" },
+          "evaluation": {
+            "type": ["string", "null"],
+            "description": "Reachability evaluation category: optimal, up_not_optimal, down, or degraded"
+          },
+          "work_note": {
+            "type": ["string", "null"],
+            "description": "Recommended work note based on Ethernet status, speed, and duplex"
+          },
+          "sys_created_on": { "type": "string" },
+          "sys_created_by": { "type": "string" },
+          "template_id": { "type": "string" },
+          "message": { "type": "string", "description": "Error or no-match detail message" },
+          "entry": { "$ref": "#/definitions/reachabilityEntrySummary" }
+        },
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "su_reachability",
+      "title": "SU Reachability",
+      "description": "Check SU reachability from the latest WirelessSnmpDetails-SU journal entry. Reads ethernet_status, speed, duplex, and uptime from entry variables, compares uptime against current time minus buffer_minutes (default 15), and returns a recommended work note.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "case_number"
+        ],
+        "properties": {
+          "case_number": {
+            "type": "string",
+            "pattern": "^CS[0-9]+[A-Z]?$",
+            "examples": [
+              "CS4539394M"
+            ]
+          },
+          "use_servicenow": {
+            "type": "boolean",
+            "default": true
+          },
+          "buffer_minutes": {
+            "type": "integer",
+            "default": 15,
+            "minimum": 1,
+            "description": "Uptime comparison buffer in minutes (current time minus this value)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["case_number", "command", "journal_status", "status", "reachable", "work_note"],
+        "properties": {
+          "case_number": { "type": "string" },
+          "command": { "type": "string", "description": "Always WirelessSnmpDetails-SU" },
+          "journal_status": {
+            "type": "string",
+            "description": "Underlying get_journal_entries status"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["success", "unreachable"],
+            "description": "SU reachability status"
+          },
+          "reachable": {
+            "type": "boolean",
+            "description": "False when journal lookup fails or returns no entries"
+          },
+          "ethernet_status": { "type": ["string", "null"], "description": "SU Ethernet link status (up/down)" },
+          "speed": { "type": ["string", "null"], "description": "Link speed (e.g. 100Mbps)" },
+          "duplex": { "type": ["string", "null"], "description": "Duplex mode (e.g. full)" },
+          "uptime": { "type": ["string", "null"], "description": "Device uptime string from journal variables" },
+          "evaluation": {
+            "type": "string",
+            "enum": ["up", "down", "unknown", "unreachable"],
+            "description": "Reachability evaluation category"
+          },
+          "work_note": {
+            "type": "string",
+            "description": "Recommended work note for SU Ethernet status and uptime"
+          },
+          "uptime_less_than_case_age": {
+            "type": ["boolean", "null"],
+            "description": "True when uptime duration is less than buffer_minutes; false otherwise; null if comparison failed"
+          },
+          "case_age_seconds": {
+            "type": ["integer", "null"],
+            "description": "Buffer window in seconds (buffer_minutes * 60)"
+          },
+          "comparison": {
+            "type": ["object", "null"],
+            "description": "Uptime vs buffer reference comparison details",
+            "properties": {
+              "uptime": { "type": "string" },
+              "uptime_seconds": { "type": "integer" },
+              "buffer_minutes": { "type": "integer" },
+              "case_age_seconds": { "type": "integer" },
+              "reference_window_seconds": { "type": "integer" },
+              "reference_point": { "type": "string" },
+              "uptime_greater_than_case_age": { "type": "boolean" },
+              "uptime_less_than_case_age": { "type": "boolean" },
+              "comparison_time": { "type": "string" },
+              "comparison_timezone": { "type": "string" }
+            }
+          },
+          "comparison_error": {
+            "type": "string",
+            "description": "Error message when uptime vs buffer reference comparison could not be completed"
+          },
+          "sys_created_on": { "type": "string" },
+          "sys_created_by": { "type": "string" },
+          "template_id": { "type": "string" },
+          "message": { "type": "string", "description": "Error or unreachable detail message" },
+          "entry": { "$ref": "#/definitions/reachabilityEntrySummary" }
+        },
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "populate_and_update_ticket",
+      "title": "Populate And Update Ticket",
+      "description": "Populate a work-note template with ticket details and update a ServiceNow task record with rendered work_notes and state via the table API. Requires ticket_state, blocklist_group_name, no_of_indicators_recieved, and blocking_action_result to be non-null.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "ticket_sys_id",
+          "template_name",
+          "ticket_state",
+          "blocklist_group_name",
+          "no_of_indicators_recieved",
+          "blocking_action_result"
+        ],
+        "properties": {
+          "ticket_sys_id": {
+            "type": "string",
+            "description": "ServiceNow task sys_id",
+            "examples": [
+              "abc123def4567890"
+            ]
+          },
+          "template_name": {
+            "type": "string",
+            "description": "Work-note template name",
+            "examples": [
+              "update_success_worknotes"
+            ]
+          },
+          "ticket_state": {
+            "type": "string",
+            "description": "ServiceNow task state value (must not be null or empty)",
+            "examples": [
+              "3"
+            ]
+          },
+          "blocklist_group_name": {
+            "type": "string",
+            "description": "Resolved active blocklist group name (must not be null or empty)",
+            "examples": [
+              "malicious-indicators"
+            ]
+          },
+          "no_of_indicators_recieved": {
+            "type": "string",
+            "description": "Total number of indicators received (must not be null or empty)",
+            "examples": [
+              "5"
+            ]
+          },
+          "skipped_ips": {
+            "type": "string",
+            "description": "IPs skipped because address objects already exist; renders as N/A when omitted or empty",
+            "default": "",
+            "examples": [
+              "10.0.0.1"
+            ]
+          },
+          "blocking_action_result": {
+            "type": "string",
+            "description": "Result of the blocklist update action (must not be null or empty)",
+            "examples": [
+              "3 indicators blocked"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["success"],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Whether the ServiceNow task update succeeded"
+          },
+          "message": { "type": "string", "description": "Human-readable result message" },
+          "ticket_sys_id": { "type": "string", "description": "Updated task sys_id" },
+          "template_name": { "type": "string", "description": "Work-note template used" },
+          "work_notes": {
+            "type": "string",
+            "description": "Rendered work notes sent to ServiceNow"
+          },
+          "result": {
+            "type": "object",
+            "description": "Raw ServiceNow table API response",
+            "additionalProperties": true
+          },
+          "error": { "type": "string", "description": "Error message when success is false" }
+        },
+        "additionalProperties": true
+      }
+    }
+  ],
+  "example_flow": [
+    {
+      "step": 1,
+      "action": "Initialize session",
+      "request": {
+        "POST": "http://172.16.26.125/sify-mcp-services/mcp",
+        "headers": {
+          "Content-Type": "application/json",
+          "Accept": "application/json, text/event-stream"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "my-client",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response_note": "Capture mcp-session-id from response header"
+    },
+    {
+      "step": 2,
+      "action": "Call get_journal_entries",
+      "request": {
+        "POST": "http://172.16.26.125/sify-mcp-services/mcp",
+        "headers": {
+          "Content-Type": "application/json",
+          "Accept": "application/json, text/event-stream",
+          "mcp-session-id": "<value-from-step-1>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/call",
+          "params": {
+            "name": "get_journal_entries",
+            "arguments": {
+              "case_number": "CS4539394M",
+              "command": "WirelessSnmpDetails-AP",
+              "use_servicenow": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "step": 3,
+      "action": "Call populate_and_update_ticket",
+      "request": {
+        "POST": "http://172.16.26.125/sify-mcp-services/mcp",
+        "headers": {
+          "Content-Type": "application/json",
+          "Accept": "application/json, text/event-stream",
+          "mcp-session-id": "<value-from-step-1>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "method": "tools/call",
+          "params": {
+            "name": "populate_and_update_ticket",
+            "arguments": {
+              "ticket_sys_id": "abc123def4567890",
+              "template_name": "update_success_worknotes",
+              "ticket_state": "3",
+              "blocklist_group_name": "malicious-indicators",
+              "no_of_indicators_recieved": "5",
+              "skipped_ips": "10.0.0.1",
+              "blocking_action_result": "3 indicators blocked"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "environment": {
+    "required": [
+      {
+        "name": "SERVICENOW_URL",
+        "example": "https://your-instance.service-now.com"
+      },
+      {
+        "name": "SERVICENOW_USERNAME"
+      },
+      {
+        "name": "SERVICENOW_PASSWORD"
+      },
+      {
+        "name": "UPDATE_CASE_USERNAME"
+      },
+      {
+        "name": "UPDATE_CASE_PASSWORD"
+      }
+    ],
+    "optional": [
+      {
+        "name": "MCP_SERVER_HOST",
+        "default": "0.0.0.0"
+      },
+      {
+        "name": "MCP_SERVER_PORT",
+        "default": "8050"
+      },
+      {
+        "name": "ROOT_PATH",
+        "default": "/sify-mcp-services"
+      },
+      {
+        "name": "FORWARDED_ALLOW_IPS",
+        "default": "*"
+      },
+      {
+        "name": "UPDATE_CASE_API_URL",
+        "description": "Optional override for external ServiceNow updateCase API URL"
+      },
+      {
+        "name": "GET_CASE_DETAILS_API_URL",
+        "description": "Optional override for external ServiceNow getCaseDetails API URL"
+      },
+      {
+        "name": "WORKNOTE_SERVICENOW_URL",
+        "description": "ServiceNow instance URL for populate_and_update_ticket",
+        "example": "https://sifytest.service-now.com"
+      },
+      {
+        "name": "WORKNOTE_SERVICENOW_USERNAME",
+        "description": "Username for work-note task updates"
+      },
+      {
+        "name": "WORKNOTE_SERVICENOW_PASSWORD",
+        "description": "Password for work-note task updates"
+      },
+      {
+        "name": "WORKNOTE_SERVICENOW_TASK_TABLE",
+        "description": "ServiceNow table for task PATCH updates",
+        "default": "x_sitl_goinfinit_sify_task"
+      }
+    ]
+  },
+  "client_config": {
+    "claude_desktop": {
+      "mcpServers": {
+        "sify-mcp-services": {
+          "url": "http://172.16.26.125/sify-mcp-services/mcp",
+          "transport": "streamable-http"
+        }
+      }
+    }
+  },
+  "integration_notes": {
+    "mcp_protocol": "2025-11-25",
+    "transport": "streamable-http",
+    "endpoint": "/mcp",
+    "authentication": "Session-based via mcp-session-id header",
+    "request_format": "JSON-RPC 2.0 over HTTP POST",
+    "response_format": "SSE/JSON over streamable HTTP",
+    "service_name": "sify-mcp-services"
+  }
+}

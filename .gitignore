@@ -1,0 +1,61 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Test and type-checker caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+.cache/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# IDE and editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs and local runtime
+*.log
+logs/
+tmp/
+docker/tmp/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+docker/registry.env
+
+# Local install script (environment-specific credentials and paths)
+helmcharts/sify-mcp-services-helmcharts-1.0.0/install_sify_mcp_services.sh
+journal-curl-requests.txt
+
+# Jupyter
+.ipynb_checkpoints/
+
